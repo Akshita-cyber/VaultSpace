@@ -1,14 +1,25 @@
-
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import Sidebar from './Sidebar';
+import './Dashboard.css';
+import WorkspaceView from './WorkspaceView';
 
 function Dashboard({ session, onLogout }) {
+
     const [workspaces, setWorkspaces] = useState([]);
+    const [selectedWorkspace, setSelectedWorkspace] = useState(null);
+
     const [name, setName] = useState('');
+    const [showCreate, setShowCreate] = useState(false);
+
     const [loading, setLoading] = useState(false);
+    const [fetching, setFetching] = useState(true);
     const [error, setError] = useState('');
 
     async function fetchWorkspaces() {
+
+        setFetching(true);
+
         const { data, error } = await supabase
             .from('workspaces')
             .select('*')
@@ -16,10 +27,19 @@ function Dashboard({ session, onLogout }) {
 
         if (error) {
             setError(error.message);
+            setFetching(false);
             return;
         }
 
         setWorkspaces(data);
+
+        setSelectedWorkspace(previous =>
+            data.find(w => w.id === previous?.id)
+            || data[0]
+            || null
+        );
+
+        setFetching(false);
     }
 
     useEffect(() => {
@@ -27,6 +47,7 @@ function Dashboard({ session, onLogout }) {
     }, []);
 
     async function createWorkspace(e) {
+
         e.preventDefault();
 
         if (!name.trim()) return;
@@ -34,63 +55,146 @@ function Dashboard({ session, onLogout }) {
         setLoading(true);
         setError('');
 
-        const { error } = await supabase
-            .from('workspaces')
-            .insert({
-                name: name.trim(),
-                owner_id: session.user.id
-            });
+        const { data, error } = await supabase
+    .from('workspaces')
+    .insert({
+        name: name.trim(),
+        owner_id: session.user.id
+    })
+    .select()
+    .single();
 
         if (error) {
-            setError(error.message);
-        } else {
-            setName('');
-            await fetchWorkspaces();
-        }
+    setError(error.message);
+} else {
+    setName('');
+    setShowCreate(false);
+
+    await fetchWorkspaces();
+    setSelectedWorkspace(data);
+}
+        
 
         setLoading(false);
     }
 
     return (
-        <div style={{ padding: '40px', background: '#10111a',
-                      color: 'white', minHeight: '100vh' }}>
+        <div className="dashboard">
 
-            <h1>VaultSpace</h1>
+            <Sidebar
+                workspaces={workspaces}
+                selectedWorkspace={selectedWorkspace}
+                onSelectWorkspace={setSelectedWorkspace}
+                onCreateWorkspace={() => {
+                    setError('');
+                    setShowCreate(true);
+                }}
+                session={session}
+                onLogout={onLogout}
+            />
 
-            <p>Welcome, {session.user.email}</p>
+            <main className="dashboard-main">
 
-            <button onClick={onLogout}>Logout</button>
+                <p className="breadcrumb">
+                    VaultSpace / Overview
+                </p>
 
-            <hr />
+                {error && !showCreate && (
+                    <p className="dashboard-error">
+                        {error}
+                    </p>
+                )}
 
-            <h2>Create a workspace</h2>
+                {fetching ? (
 
-            <form onSubmit={createWorkspace}>
-                <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Workspace name"
-                    required
-                />
+    <p>Loading workspaces...</p>
 
-                <button disabled={loading}>
-                    {loading ? 'Creating...' : 'Create Workspace'}
-                </button>
-            </form>
+) : selectedWorkspace ? (
 
-            {error && <p style={{ color: '#f87171' }}>{error}</p>}
+    <WorkspaceView
+        key={selectedWorkspace.id}
+        workspace={selectedWorkspace}
+        onWorkspaceChanged={() => fetchWorkspaces()}
+    />
 
-            <h2>Your workspaces</h2>
+) : (
 
-            {workspaces.length === 0 ? (
-                <p>No workspaces yet. Create your first one!</p>
-            ) : (
-                workspaces.map(workspace => (
-                    <div key={workspace.id}>
-                        <h3>{workspace.name}</h3>
-                        <small>Owner: {workspace.owner_id}</small>
-                    </div>
-                ))
+    <div className="empty-state">
+        <h1>Welcome to VaultSpace</h1>
+
+        <p>Create your first workspace to get started.</p>
+
+        <button
+            className="primary-btn"
+            onClick={() => setShowCreate(true)}
+        >
+            + Create workspace
+        </button>
+    </div>
+
+)}
+
+            </main>
+
+            {showCreate && (
+
+                <div className="modal-overlay">
+
+                    <form
+                        className="modal-card"
+                        onSubmit={createWorkspace}
+                    >
+                        <h2>Create workspace</h2>
+
+                        <p>Give your new workspace a name.</p>
+
+                        <label htmlFor="workspace-name">
+                            Workspace name
+                        </label>
+
+                        <input
+                            id="workspace-name"
+                            value={name}
+                            onChange={e => setName(e.target.value)}
+                            placeholder="e.g. Engineering"
+                            autoFocus
+                            required
+                        />
+
+                        {error && (
+                            <p className="dashboard-error">
+                                {error}
+                            </p>
+                        )}
+
+                        <div className="modal-actions">
+
+                            <button
+                                type="button"
+                                className="secondary-btn"
+                                disabled={loading}
+                                onClick={() => {
+                                    setShowCreate(false);
+                                    setError('');
+                                    setName('');
+                                }}
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                className="primary-btn"
+                                disabled={loading}
+                            >
+                                {loading ? 'Creating...' : 'Create'}
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </div>
+
             )}
 
         </div>
