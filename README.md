@@ -1,157 +1,181 @@
-# VaultSpace
+![React](https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black) ![Supabase](https://img.shields.io/badge/Supabase-Backend-3ECF8E?logo=supabase&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white) 
 
-**A secure multi-tenant workspace management application powered by PostgreSQL Row-Level Security (RLS).**
+# VaultSpace — Secure Multi-Tenant Workspace Management
 
-![React](https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black) ![Supabase](https://img.shields.io/badge/Supabase-Backend-3ECF8E?logo=supabase&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white) ![Status](https://img.shields.io/badge/Status-In%20Development-orange)
+VaultSpace is a security-focused workspace management platform designed to enable team collaboration while enforcing strict tenant isolation and database-level authorization.
 
-## Overview
+Unlike applications that rely solely on frontend permission checks, VaultSpace leverages PostgreSQL Row-Level Security (RLS), role-based access control, database triggers and controlled RPC functions to protect workspace resources.
 
-VaultSpace is a workspace management application designed around secure tenant isolation. Users can create workspaces, and the underlying database supports workspace memberships, projects and tasks.
+## Key Features
 
-The central goal is to enforce authorization at the database level rather than relying solely on frontend restrictions. Even when an authenticated user manipulates an API request or knows another workspace's UUID, access must satisfy the relevant PostgreSQL RLS policies.
+- User authentication and password recovery using Supabase Auth.
+- Multi-tenant workspace creation and management.
+- Project and task management with a Kanban-style interface.
+- Role-based access control with Owner, Admin and Member roles.
+- Database-level tenant isolation using PostgreSQL RLS.
+- Secure team membership and task assignment operations.
+- Automatic workspace ownership assignment using database triggers.
+- Cascading deletion and membership cleanup for data integrity.
+- Responsive, minimal dashboard interface.
 
-## Features and development status
+## Tech Stack
 
-- [x] Email-based authentication with Supabase Auth
-- [x] Workspace creation and listing
-- [x] Automatic owner membership using a PostgreSQL trigger
-- [x] Normalized relational database schema and indexes
-- [x] Workspace-level RLS policies
-- [ ] Project and task RLS policy implementation and verification (policies designed)
-- [ ] Cross-tenant authorization testing
-- [ ] Role-based access control (owner, admin, member)
-- [ ] Workspace invitations and membership management
-- [ ] Project and task management interface
-- [ ] Audit logging and deployment
+| Layer | Technology |
+|---|---|
+| Frontend | React.js, JavaScript, CSS |
+| Build Tool | Vite |
+| Backend | Supabase |
+| Database | PostgreSQL |
+| Authentication | Supabase Auth, JWT |
+| Authorization | RLS, RBAC, PostgreSQL RPC |
+| Version Control | Git, GitHub |
 
-## Tech stack
-
-| Technology | Purpose |
-| --- | --- |
-| React | User interface |
-| Vite | Frontend development and build tooling |
-| JavaScript | Application logic |
-| Supabase Auth | Authentication and session management |
-| Supabase Data API | Database access through the JavaScript client |
-| PostgreSQL | Relational storage, constraints, triggers and RLS |
-
-## System architecture
-
-```mermaid
-flowchart TD
-    U[User] --> R[React application]
-    R --> A[Supabase Auth]
-    A -->|Authenticated session / JWT| R
-    R -->|Authenticated requests| D[Supabase Data API]
-    D --> P[PostgreSQL]
-    P --> S[Row-Level Security policies]
-    S --> T[Authorized rows]
-```
-
-Supabase provides authentication and database API access. PostgreSQL enforces authorization using the authenticated identity exposed through `auth.uid()`. The frontend is not the security boundary.
-
-## Database design
-
-```mermaid
-erDiagram
-    AUTH_USERS ||--o{ WORKSPACES : owns
-    AUTH_USERS ||--o{ WORKSPACE_MEMBERS : joins
-    WORKSPACES ||--o{ WORKSPACE_MEMBERS : contains
-    WORKSPACES ||--o{ PROJECTS : contains
-    PROJECTS ||--o{ TASKS : contains
-    AUTH_USERS ||--o{ TASKS : creates
-    AUTH_USERS o|--o{ TASKS : assigned
-```
-
-| Table | Purpose | Key fields |
-| --- | --- | --- |
-| `auth.users` | Supabase-managed user identities | `id` |
-| `workspaces` | Tenant boundary | `id`, `name`, `owner_id` |
-| `workspace_members` | User-to-workspace membership | `workspace_id`, `user_id`, `role` |
-| `projects` | Projects within a workspace | `id`, `workspace_id`, `name`, `description` |
-| `tasks` | Tasks within a project | `id`, `project_id`, `title`, `created_by`, `assigned_to`, `status` |
-
-The membership table models a many-to-many relationship between users and workspaces. Its composite primary key `(workspace_id, user_id)` prevents duplicate memberships. Foreign keys maintain referential integrity, while indexes support membership and resource lookups.
-
-## Security model
-
-### Row-Level Security
-
-RLS is enabled on all four application tables. Policies determine which rows authenticated users may read or modify. Without an applicable policy, access is denied by default, subject to PostgreSQL role privileges and RLS bypass rules.
-
-- `USING` determines which existing rows are visible or eligible for modification.
-- `WITH CHECK` validates newly inserted or updated rows.
-- `auth.uid()` identifies the authenticated user instead of trusting a user ID supplied by the frontend.
-
-The workspace SELECT policy checks membership. The project and task policy design extends that check through the resource hierarchy:
+## System Architecture
 
 ```text
-Task → Project → Workspace → Workspace membership → Authenticated user
+                    ┌──────────────────────────┐
+                    │     React Frontend       │
+                    │  Dashboard | Auth | UI   │
+                    └────────────┬─────────────┘
+                                 │
+                    ┌────────────▼─────────────┐
+                    │   Supabase Client SDK    │
+                    └──────┬─────────────┬─────┘
+                           │             │
+              ┌────────────▼────┐   ┌────▼─────────────┐
+              │  Supabase Auth  │   │  PostgREST API   │
+              │  JWT & Sessions │   │  CRUD & RPC      │
+              └─────────────────┘   └────┬─────────────┘
+                                         │
+                    ┌────────────────────▼─────────────┐
+                    │       PostgreSQL Database        │
+                    │                                  │
+                    │  ┌────────────────────────────┐  │
+                    │  │    Row-Level Security      │  │
+                    │  │  Tenant Isolation & RBAC   │  │
+                    │  └────────────────────────────┘  │
+                    │                                  │
+                    │  ┌────────────────────────────┐  │
+                    │  │    Secure RPC Functions    │  │
+                    │  │  Membership & Assignment   │  │
+                    │  └────────────────────────────┘  │
+                    │                                  │
+                    │  ┌────────────────────────────┐  │
+                    │  │     Database Triggers      │  │
+                    │  │    Ownership Assignment    │  │
+                    │  └────────────────────────────┘  │
+                    │                                  │
+                    │  ┌────────────────────────────┐  │
+                    │  │     Relational Tables      │  │
+                    │  │                            │  │
+                    │  │  workspaces                │  │
+                    │  │  workspace_members         │  │
+                    │  │  projects                  │  │
+                    │  │  tasks                     │  │
+                    │  └────────────────────────────┘  │
+                    └──────────────────────────────────┘
 ```
 
-For example, the proposed project INSERT policy checks whether the caller belongs to the target workspace:
+### Request Lifecycle
 
-```sql
-CREATE POLICY "Members can create workspace projects"
-ON public.projects
-FOR INSERT TO authenticated
-WITH CHECK (
-    EXISTS (
-        SELECT 1
-        FROM public.workspace_members wm
-        WHERE wm.workspace_id = projects.workspace_id
-          AND wm.user_id = (SELECT auth.uid())
-    )
-);
-```
+1. Users authenticate through Supabase Auth and receive a JWT.
+2. The React frontend communicates with Supabase using its client SDK.
+3. Authenticated CRUD and RPC requests are routed through PostgREST.
+4. PostgreSQL evaluates RLS policies and applicable RPC authorization checks.
+5. Authorized operations are executed on the database.
+6. Results are returned to the frontend.
 
-### Atomic workspace creation
+### Architectural Highlights
 
-An `AFTER INSERT` trigger automatically adds the workspace creator to `workspace_members` with the `owner` role. Both writes occur in the same database transaction, avoiding orphaned workspaces if membership creation fails.
+- **Multi-tenancy:** Each workspace acts as an independent tenant.
+- **Database-level authorization:** Access is enforced independently of frontend permission checks.
+- **Role-based access control:** Owner, Admin and Member permissions.
+- **Transactional consistency:** Automated ownership assignment through database triggers.
+- **Data integrity:** Foreign keys, constraints and cascading deletion.
+- **Backend-as-a-Service:** Supabase eliminates the need for a separately managed application server.
 
-The trigger function uses `SECURITY DEFINER` to execute with its owner's privileges for this controlled operation. Its search path is restricted and direct execution privileges are revoked from client roles. Ownership authorization itself is enforced by RLS, not by `SECURITY DEFINER`.
 
-### Authorization testing plan
+## Database Design
 
-Use two authenticated test accounts with separate workspaces. Execute requests through the normal Supabase client, not an elevated SQL Editor session.
+The application uses four primary tables:
 
-| Test | Expected result |
-| --- | --- |
-| Read own workspace | Allowed |
-| Read unrelated workspace by UUID | Empty result |
-| Insert project into unrelated workspace | RLS violation |
-| Read tasks in unrelated workspace | Empty result |
-| Update or delete unrelated resources | No rows affected |
-| Move a project into an unauthorized workspace | RLS violation |
-| Insert unauthorized membership or admin role | RLS violation |
+- **workspaces:** Stores workspace information and ownership.
+- **workspace_members:** Maintains user memberships and workspace-specific roles.
+- **projects:** Stores projects belonging to individual workspaces.
+- **tasks:** Stores project tasks, assignments and completion status.
 
-These are expected outcomes, not a claim that all tests have passed.
+The relational structure uses foreign keys, composite primary keys, indexes and cascading deletion to maintain data integrity.
 
-## Getting started
+## Security Architecture
 
-### Prerequisites
+### Multi-Tenant Isolation
 
-- Node.js compatible with the project's Vite version and npm
-- A Supabase project with email authentication enabled
-- Git
+Each workspace acts as an independent tenant. PostgreSQL RLS policies restrict access to resources based on authenticated user identity and workspace membership.
 
-### Local setup
+### Role-Based Access Control
 
-Clone this repository using its GitHub clone URL, then enter the project directory.
+| Permission | Owner | Admin | Member |
+|---|---|---|---|
+| View workspace resources | Yes | Yes | Yes |
+| Manage projects | Yes | Yes | No |
+| Create tasks | Yes | Yes | Yes |
+| Manage all tasks | Yes | Yes | No |
+| Update assigned tasks | Yes | Yes | Yes |
+| Assign tasks | Yes | Yes | No |
+| Add regular members | Yes | Yes | No |
+| Modify member roles | Yes | No | No |
+| Manage workspace settings | Yes | No | No |
+
+### Secure RPC Functions
+
+Sensitive operations are handled through PostgreSQL functions that validate caller permissions before modifying database records.
+
+- `add_workspace_member`
+- `get_workspace_members`
+- `remove_workspace_member`
+- `change_member_role`
+- `assign_task`
+
+### Automated Ownership Assignment
+
+A database trigger automatically creates an owner membership whenever a workspace is created, ensuring that workspace creation and ownership assignment occur within the same transaction.
+
+### Security Threats Addressed
+
+VaultSpace is designed to mitigate:
+
+- Cross-tenant data leakage.
+- Insecure Direct Object References (IDOR).
+- Unauthorized CRUD operations.
+- Horizontal and vertical privilege escalation.
+- Unauthorized task assignment.
+- Resource ownership manipulation.
+
+Authorization is enforced at the database level rather than relying exclusively on frontend controls.
+
+## Getting Started
+
+Clone the repository:
 
 ```bash
+git clone <https://github.com/Akshita-cyber/VaultSpace>
 cd vaultspace
+```
+
+Install dependencies:
+
+```bash
 npm install
 ```
 
-Create a `.env.local` file in the project root:
+Create a `.env.local` file:
 
 ```env
-VITE_SUPABASE_URL=your_supabase_project_url
-VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+VITE_SUPABASE_URL=your_supabase_url
+VITE_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
 ```
 
-Configure the Supabase database with the workspace, membership, project and task tables, indexes, RLS policies, grants and workspace-owner trigger. Database setup must currently be performed separately; a version-controlled migration workflow is a planned improvement.
+Configure a Supabase project with the required database schema, policies, triggers and RPC functions.
 
 Start the development server:
 
@@ -159,34 +183,17 @@ Start the development server:
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173`). Sign up or log in, then create a workspace.
+## Future Enhancements
 
-Never expose a Supabase secret or service-role key in frontend code. Keep local environment files out of version control.
+- Database-level audit logging.
+- Automated authorization and tenant isolation tests.
+- Database query performance benchmarking.
+- Real-time collaboration.
+- Secure email-based workspace invitations.
+- Resource recovery and soft deletion.
 
-## Project structure
 
-```text
-vaultspace/
-├── src/
-│   ├── components/
-│   │   ├── Auth.jsx
-│   │   ├── Auth.css
-│   │   └── Dashboard.jsx
-│   ├── lib/
-│   │   └── supabaseClient.js
-│   └── App.jsx
-├── .env.local          # Local configuration; not committed
-├── .gitignore
-├── package.json
-└── README.md
-```
 
-## Current limitations and roadmap
+## Motivation
 
-VaultSpace is under active development. The initial authorization model focuses on workspace membership rather than fine-grained role permissions. Before production use, project and task policies must be verified, role escalation prevented, task creator and assignee changes constrained, and cross-workspace resource transfers explicitly controlled.
-
-Future improvements include secure invitations, role-based permissions, automated authorization regression tests, version-controlled SQL migrations, audit logs and deployment.
-
-## Learning objectives
-
-VaultSpace explores practical multi-tenant architecture, relational database normalization, JWT-based authentication, database-enforced authorization, transactional consistency, and prevention of broken object-level authorization (BOLA).
+VaultSpace was built to explore how secure multi-tenant applications can enforce authorization directly at the database layer, rather than relying solely on application-level access checks.
